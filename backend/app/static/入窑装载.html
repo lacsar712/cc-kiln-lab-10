@@ -37,8 +37,8 @@ async function boot() {
   const app = document.getElementById("app");
   const msg = el("p");
   const [坯批, 工艺] = await Promise.all([api("/api/坯批?状态=待装"), api("/api/工艺")]);
-  const 坯选 = el("select", { id: "坯批编号" }, 坯批.map((r)=>el("option",{value:r.编号, text:`${r.编号} ${r.釉系}`})));
-  const 工选 = el("select", { id: "工艺编号" }, 工艺.filter(r=>r.状态==="启用").map((r)=>el("option",{value:r.编号, text:`${r.编号} ${r.名称}`})));
+  const 坯选 = el("select", { id: "坯批编号" }, 坯批.map((r)=>el("option",{value:r.编号, text:`${r.编号} 釉系:${r.釉系}`})));
+  const 工选 = el("select", { id: "工艺编号" }, 工艺.filter(r=>r.状态==="启用").map((r)=>el("option",{value:r.编号, text:`${r.编号} 釉系:${r.釉系||"—"} ${r.名称}`})));
   const form = el("div", { className: "form" }, [
     el("label", {}, ["入窑编号", el("input", { id: "编号" })]),
     el("label", {}, ["坯批", 坯选]),
@@ -46,17 +46,27 @@ async function boot() {
     el("label", {}, ["窑位", el("input", { id: "窑位", value: "窑位-东二" })]),
     el("label", {}, ["实测峰值", el("input", { id: "实测峰值", type: "number", value: "1240" })]),
   ]);
-  const box = el("div");
+  const 本线盒 = el("div");
+  const 脏釉盒 = el("div");
   async function reload() {
-    const rows = await api("/api/入窑");
-    box.innerHTML="";
-    box.append(table(["编号","坯批","工艺","窑位","峰值","状态","装载于","操作"], rows.map((r)=>[
-      r.编号, r.坯批编号, r.工艺编号, r.窑位, String(r.实测峰值), chip(r.状态), r.装载于,
+    const [rows, 影们] = await Promise.all([api("/api/入窑"), api("/api/混釉")]);
+    本线盒.innerHTML="";
+    本线盒.append(table(["编号","坯批","坯批釉系","工艺","工艺釉系","窑位","峰值","状态","装载于","操作"], rows.map((r)=>[
+      r.编号, r.坯批编号, r.坯批釉系 || "—", r.工艺编号, r.工艺釉系 || "—",
+      r.窑位, String(r.实测峰值), chip(r.状态), r.装载于,
       el("button",{className:"btn", text:"标待检", onclick: async ()=>{
         try{ await api(`/api/入窑/${r.编号}/待检`,{method:"POST",body:"{}"}); reload(); }
         catch(e){ msg.className="err"; msg.textContent=e.message; }
       }})
     ])));
+    脏釉盒.innerHTML="";
+    脏釉盒.append(
+      el("h3", { text: `脏釉轨 · 混釉拒装账册（${影们.length} 影，本线不并查）` }),
+      table(["账号","票号","坯批","坯批釉系","工艺","工艺釉系","窑位","拒因","拒于"], (影们||[]).map((x)=>[
+        x.编号, x.票号, x.坯批编号, x.坯批釉系, x.工艺编号, x.工艺釉系, x.窑位,
+        el("span", { className: "chip bad", text: x.拒因 }), x.拒于,
+      ]))
+    );
   }
   const tools = el("div", { className: "row" }, [
     el("button", { className: "btn", text: "夹具·正常装载", onclick: async ()=>{
@@ -67,10 +77,19 @@ async function boot() {
       const r = await api("/api/夹具/峰值不足",{method:"POST",body:"{}"});
       msg.className = r.结果==="已拦住" ? "okmsg" : "err";
       msg.textContent = `${r.结果}: ${r.错误||""}`;
+      reload();
+    }}),
+    el("button", { className: "btn", text: "夹具·混釉拒装", onclick: async ()=>{
+      const r = await api("/api/夹具/混釉",{method:"POST",body:"{}"});
+      msg.className = r.结果==="已拦住" ? "okmsg" : "err";
+      msg.textContent = `${r.结果}: ${r.错误||""}`;
+      reload();
     }}),
   ]);
   app.innerHTML="";
-  app.append(el("h2",{text:"入窑装载"}), form,
+  app.append(el("h2",{text:"入窑装载"}),
+    el("p",{className:"hint", text:"混釉同源闸：坯批釉系与工艺釉系不同源当场拒，拒因中文回显，脏釉影入旁账且不入本线。"}),
+    form,
     el("button",{className:"btn primary", text:"装载入窑", onclick: async ()=>{
       try{
         await api("/api/入窑",{method:"POST", body: JSON.stringify({
@@ -78,8 +97,10 @@ async function boot() {
           窑位: 窑位.value, 实测峰值: Number(实测峰值.value),
         })});
         msg.className="okmsg"; msg.textContent="装载成功"; reload();
-      }catch(e){ msg.className="err"; msg.textContent=e.message; }
-    }}), tools, msg, box);
+      }catch(e){ msg.className="err"; msg.textContent=e.message; reload(); }
+    }}), tools, msg,
+    el("h3",{text:"本线 · 入窑批"}), 本线盒,
+    脏釉盒);
   await reload();
 }
 boot().catch((e)=>{document.getElementById("app").textContent=e.message;});

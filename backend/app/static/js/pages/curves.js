@@ -1,6 +1,6 @@
 // 工艺曲线辅助
 export function curveSummary(row) {
-  return `${row.名称} · 峰${row.峰值温度}°C · 保${row.保温分钟}分 · 硬≥${row.最低硬度}`;
+  return `${row.名称} · 釉系${row.釉系 || "—"} · 峰${row.峰值温度}°C · 保${row.保温分钟}分 · 硬≥${row.最低硬度}`;
 }
 export async function render_curves(root, api) {
   const rows = await api("/api/工艺");

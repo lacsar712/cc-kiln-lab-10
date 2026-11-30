@@ -46,13 +46,23 @@ async function boot() {
     el("label", {}, ["备注", el("input", { id: "备注" })]),
   ]);
   const box = el("div");
+  const 混盒 = el("div");
   async function reload() {
-    const rows = await api("/api/旁路");
+    const [rows, 影们] = await Promise.all([api("/api/旁路"), api("/api/混釉")]);
     box.innerHTML="";
     box.append(table(["编号","入窑","原因","状态","入匣于"], rows.map((r)=>[r.编号,r.入窑编号,r.原因,chip(r.状态),r.入匣于])));
+    混盒.innerHTML="";
+    混盒.append(
+      el("h3", { text: `混釉段 · 脏釉拒装账册（${(影们||[]).length} 影，与本线旁路分轨，不借入窑字段）` }),
+      table(["账号","票号","坯批","坯批釉系","工艺","工艺釉系","拒因","拒于"], (影们||[]).map((x)=>[
+        x.编号, x.票号, x.坯批编号, x.坯批釉系, x.工艺编号, x.工艺釉系,
+        el("span", { className: "chip bad", text: x.拒因 }), x.拒于,
+      ]))
+    );
   }
   app.innerHTML="";
-  app.append(el("h2",{text:"裂窑旁路匣"}), form,
+  app.append(el("h2",{text:"裂窑旁路匣"}),
+    el("p",{className:"hint", text:"本线旁路匣（已装后入匣）与混釉脏釉段分轨联查：混釉在装载点即拒，不入本线，仅留脏釉影。"}), form,
     el("div",{className:"row"},[
       el("button",{className:"btn primary", text:"入匣", onclick: async ()=>{
         try{
@@ -66,7 +76,14 @@ async function boot() {
         try{ await api("/api/夹具/色差旁路",{method:"POST",body:"{}"}); msg.className="okmsg"; msg.textContent="夹具旁路完成"; reload(); }
         catch(e){ msg.className="err"; msg.textContent=e.message; }
       }}),
-    ]), msg, box);
+      el("button",{className:"btn", text:"夹具·混釉拒装", onclick: async ()=>{
+        const r = await api("/api/夹具/混釉",{method:"POST",body:"{}"});
+        msg.className = r.结果==="已拦住" ? "okmsg" : "err";
+        msg.textContent = `${r.结果}: ${r.错误||""}`;
+        reload();
+      }}),
+    ]), msg,
+    el("h3",{text:"本线 · 旁路匣"}), box, 混盒);
   await reload();
 }
 boot().catch((e)=>{document.getElementById("app").textContent=e.message;});

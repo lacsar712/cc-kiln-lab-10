@@ -12,7 +12,8 @@ from pathlib import Path
 
 def 连接() -> sqlite3.Connection:
     数据目录.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(库路径)
+    # timeout：双席争窑时后到者等待先到事务释放写锁，而非立即抛锁错
+    conn = sqlite3.connect(库路径, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS 坯批 (
 CREATE TABLE IF NOT EXISTS 工艺曲线 (
   编号 TEXT PRIMARY KEY,
   名称 TEXT NOT NULL,
+  釉系 TEXT NOT NULL DEFAULT '',
   峰值温度 INTEGER NOT NULL,
   保温分钟 INTEGER NOT NULL,
   升温斜率 REAL NOT NULL,
@@ -83,6 +85,20 @@ CREATE TABLE IF NOT EXISTS 窑规 (
   值 TEXT NOT NULL,
   说明 TEXT NOT NULL DEFAULT ''
 );
+-- 脏釉轨（匣旁双写之旁账）：混釉拒装留影，与本线入窑批分轨，禁互借字段
+CREATE TABLE IF NOT EXISTS 混釉拒装 (
+  序号 INTEGER PRIMARY KEY AUTOINCREMENT,
+  编号 TEXT NOT NULL UNIQUE,
+  票号 TEXT NOT NULL,
+  坯批编号 TEXT NOT NULL,
+  工艺编号 TEXT NOT NULL,
+  坯批釉系 TEXT NOT NULL,
+  工艺釉系 TEXT NOT NULL,
+  窑位 TEXT NOT NULL,
+  拒因 TEXT NOT NULL,
+  拒于 TEXT NOT NULL,
+  备注 TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS 操作痕 (
   编号 INTEGER PRIMARY KEY AUTOINCREMENT,
   动作 TEXT NOT NULL,
@@ -97,6 +113,15 @@ def 初始化库() -> None:
     conn = 连接()
     try:
         conn.executescript(SCHEMA)
+        # 存量库迁移：老工艺曲线表无釉系旁注则补列并按编号回填同源釉系
+        列 = {r["name"] for r in conn.execute("PRAGMA table_info(工艺曲线)").fetchall()}
+        if "釉系" not in 列:
+            conn.execute("ALTER TABLE 工艺曲线 ADD COLUMN 釉系 TEXT NOT NULL DEFAULT ''")
+            for 前缀, 釉 in (("CRV-青", "青瓷"), ("CRV-钧", "钧红"), ("CRV-影", "影青")):
+                conn.execute(
+                    "UPDATE 工艺曲线 SET 釉系=? WHERE 编号 LIKE ? AND 釉系=''",
+                    (釉, 前缀 + "%"),
+                )
         conn.commit()
     finally:
         conn.close()

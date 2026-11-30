@@ -28,6 +28,7 @@ def 详情(编号: str) -> dict | None:
 def 新建(payload: dict) -> dict:
     编号 = str(payload.get("编号") or "").strip()
     名称 = str(payload.get("名称") or "").strip()
+    釉系 = str(payload.get("釉系") or "").strip()
     峰值温度 = int(payload.get("峰值温度") or 0)
     保温分钟 = int(payload.get("保温分钟") or 0)
     升温斜率 = float(payload.get("升温斜率") or 0)
@@ -35,6 +36,8 @@ def 新建(payload: dict) -> dict:
     备注 = str(payload.get("备注") or "")
     if not 编号 or not 名称:
         raise ValueError("编号名称必填")
+    if not 釉系:
+        raise ValueError("工艺釉系旁注必填，装载闸据此同源判定")
     if 峰值温度 < 800 or 峰值温度 > 1400:
         raise ValueError("峰值温度须在 800～1400")
     if 保温分钟 < 1:
@@ -48,13 +51,13 @@ def 新建(payload: dict) -> dict:
         if conn.execute("SELECT 1 FROM 工艺曲线 WHERE 编号=?", (编号,)).fetchone():
             raise ValueError("工艺编号已存在")
         conn.execute(
-            "INSERT INTO 工艺曲线(编号,名称,峰值温度,保温分钟,升温斜率,最低硬度,状态,备注) "
-            "VALUES (?,?,?,?,?,?,?,?)",
-            (编号, 名称, 峰值温度, 保温分钟, 升温斜率, 最低硬度, "启用", 备注),
+            "INSERT INTO 工艺曲线(编号,名称,釉系,峰值温度,保温分钟,升温斜率,最低硬度,状态,备注) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (编号, 名称, 釉系, 峰值温度, 保温分钟, 升温斜率, 最低硬度, "启用", 备注),
         )
         conn.execute(
             "INSERT INTO 操作痕(动作,对象,详情,发生于) VALUES (?,?,?,?)",
-            ("新建工艺", 编号, 名称, datetime.now().isoformat(timespec="seconds")),
+            ("新建工艺", 编号, f"{釉系}/{名称}", datetime.now().isoformat(timespec="seconds")),
         )
         conn.commit()
         return 详情(编号) or {}
